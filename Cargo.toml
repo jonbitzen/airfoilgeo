@@ -1,0 +1,10 @@
+[workspace]
+resolver = "2"
+members = ["crates/airfoilgeo", "crates/airfoilgeo-viewer"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["Jonathan Railsback"]
+rust-version = "1.70"

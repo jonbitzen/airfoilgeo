@@ -1,0 +1,165 @@
+use crate::Error;
+
+/// A 2D airfoil described by a closed (or nearly closed) loop of points.
+///
+/// Points are stored in Selig order: trailing edge → upper surface → leading
+/// edge → lower surface → trailing edge. See the crate docs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Airfoil {
+    name: String,
+    coordinates: Vec<[f64; 2]>,
+}
+
+impl Airfoil {
+    /// Creates an airfoil from a name and Selig-ordered coordinates.
+    ///
+    /// Fails if there are fewer than 3 points or any value is not finite.
+    pub fn new(name: impl Into<String>, coordinates: Vec<[f64; 2]>) -> Result<Self, Error> {
+        if coordinates.len() < 3 {
+            return Err(Error::InvalidGeometry(format!(
+                "need at least 3 points, got {}",
+                coordinates.len()
+            )));
+        }
+        if let Some(i) = coordinates
+            .iter()
+            .position(|p| !p[0].is_finite() || !p[1].is_finite())
+        {
+            return Err(Error::InvalidGeometry(format!(
+                "point {i} is not finite: ({}, {})",
+                coordinates[i][0], coordinates[i][1]
+            )));
+        }
+        Ok(Self {
+            name: name.into(),
+            coordinates,
+        })
+    }
+
+    /// The airfoil's name (the first line of its file, if it had one).
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Renames the airfoil.
+    pub fn set_name(&mut self, name: impl Into<String>) {
+        self.name = name.into();
+    }
+
+    /// All points, in Selig order.
+    pub fn coordinates(&self) -> &[[f64; 2]] {
+        &self.coordinates
+    }
+
+    /// Number of points.
+    pub fn len(&self) -> usize {
+        self.coordinates.len()
+    }
+
+    /// Always false: an `Airfoil` has at least 3 points.
+    pub fn is_empty(&self) -> bool {
+        self.coordinates.is_empty()
+    }
+
+    /// The x values, in Selig order.
+    pub fn x(&self) -> Vec<f64> {
+        self.coordinates.iter().map(|p| p[0]).collect()
+    }
+
+    /// The y values, in Selig order.
+    pub fn y(&self) -> Vec<f64> {
+        self.coordinates.iter().map(|p| p[1]).collect()
+    }
+
+    /// Index of the leading-edge point: the point with the smallest x.
+    ///
+    /// Same definition as AeroSandbox's `Airfoil.LE_index()`.
+    pub fn leading_edge_index(&self) -> usize {
+        let mut best = 0;
+        for (i, p) in self.coordinates.iter().enumerate() {
+            if p[0] < self.coordinates[best][0] {
+                best = i;
+            }
+        }
+        best
+    }
+
+    /// The leading-edge point as `(x, y)`.
+    pub fn leading_edge(&self) -> (f64, f64) {
+        let p = self.coordinates[self.leading_edge_index()];
+        (p[0], p[1])
+    }
+
+    /// Upper surface points, ordered from leading edge to trailing edge.
+    /// Includes the leading-edge point.
+    pub fn upper_surface(&self) -> Vec<[f64; 2]> {
+        let le = self.leading_edge_index();
+        self.coordinates[..=le].iter().rev().copied().collect()
+    }
+
+    /// Lower surface points, ordered from leading edge to trailing edge.
+    /// Includes the leading-edge point.
+    pub fn lower_surface(&self) -> Vec<[f64; 2]> {
+        let le = self.leading_edge_index();
+        self.coordinates[le..].to_vec()
+    }
+
+    /// Distance between the first and last points (the trailing-edge gap).
+    /// Zero for an airfoil with a sharp, closed trailing edge.
+    pub fn trailing_edge_thickness(&self) -> f64 {
+        let a = self.coordinates[0];
+        let b = self.coordinates[self.coordinates.len() - 1];
+        (a[0] - b[0]).hypot(a[1] - b[1])
+    }
+
+    /// Upper-surface y at `x`, by linear interpolation between points.
+    /// `None` if `x` is outside the surface's x range.
+    pub fn upper_y_at(&self, x: f64) -> Option<f64> {
+        interp_surface(&self.upper_surface(), x)
+    }
+
+    /// Lower-surface y at `x`, by linear interpolation between points.
+    /// `None` if `x` is outside the surface's x range.
+    pub fn lower_y_at(&self, x: f64) -> Option<f64> {
+        interp_surface(&self.lower_surface(), x)
+    }
+
+    /// Maximum vertical thickness (upper y − lower y), in the same units as
+    /// the coordinates. Sampled at 1001 cosine-spaced stations between the
+    /// leading edge and the shorter surface's trailing edge.
+    pub fn max_thickness(&self) -> f64 {
+        let upper = self.upper_surface();
+        let lower = self.lower_surface();
+        let x0 = upper[0][0];
+        let x1 = upper[upper.len() - 1][0].min(lower[lower.len() - 1][0]);
+        let n = 1001;
+        (0..n)
+            .filter_map(|i| {
+                let t = 0.5 * (1.0 - (std::f64::consts::PI * i as f64 / (n - 1) as f64).cos());
+                let x = x0 + t * (x1 - x0);
+                Some(interp_surface(&upper, x)? - interp_surface(&lower, x)?)
+            })
+            .fold(0.0, f64::max)
+    }
+}
+
+/// Linear interpolation of y at `x` along a surface ordered LE → TE.
+/// Uses the first segment whose x range contains `x`.
+fn interp_surface(surface: &[[f64; 2]], x: f64) -> Option<f64> {
+    for w in surface.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let (lo, hi) = if a[0] <= b[0] {
+            (a[0], b[0])
+        } else {
+            (b[0], a[0])
+        };
+        if x >= lo && x <= hi {
+            if hi == lo {
+                return Some(a[1]);
+            }
+            let t = (x - a[0]) / (b[0] - a[0]);
+            return Some(a[1] + t * (b[1] - a[1]));
+        }
+    }
+    None
+}
