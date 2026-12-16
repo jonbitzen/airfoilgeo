@@ -9,6 +9,10 @@ const MAIN_COLOR: Color32 = Color32::from_rgb(70, 140, 230);
 const COMPARE_COLOR: Color32 = Color32::from_rgb(230, 130, 50);
 const MODIFIED_COLOR: Color32 = Color32::from_rgb(60, 180, 90);
 
+/// Zoom per point of mouse-wheel scroll: one wheel notch (about 50 points)
+/// zooms by roughly 10%.
+const WHEEL_ZOOM_PER_POINT: f32 = 0.002;
+
 /// Trailing-edge thickness controls. Thickness is entered in millimetres
 /// for a chosen chord length, since that is how a builder thinks about it.
 /// Resampling controls.
@@ -430,7 +434,9 @@ impl ViewerApp {
             .data_aspect(1.0)
             .legend(Legend::default())
             .x_axis_label("x")
-            .y_axis_label("y");
+            .y_axis_label("y")
+            // The wheel zooms (handled below) instead of panning; drag to pan.
+            .allow_scroll(false);
         if self.refit {
             plot = plot.reset();
             self.refit = false;
@@ -446,7 +452,12 @@ impl ViewerApp {
         .into_iter()
         .flatten()
         .collect();
+        let wheel = ui.input(|i| i.smooth_scroll_delta.y);
         plot.show(ui, |plot_ui| {
+            if wheel != 0.0 && plot_ui.response().hovered() {
+                let factor = (wheel * WHEEL_ZOOM_PER_POINT).exp();
+                plot_ui.zoom_bounds_around_hovered(egui::Vec2::splat(factor));
+            }
             for (name, af, color) in series {
                 let pts: Vec<[f64; 2]> = af.coordinates().to_vec();
                 plot_ui.line(
