@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use airfoilgeo::{Airfoil, FileFormat, TrailingEdgeBlend};
+use airfoilgeo::{Airfoil, FileFormat, Spacing, TrailingEdgeBlend};
 use eframe::egui;
 use egui::Color32;
 use egui_plot::{Legend, Line, Plot, PlotPoints, Points};
@@ -11,6 +11,23 @@ const MODIFIED_COLOR: Color32 = Color32::from_rgb(60, 180, 90);
 
 /// Trailing-edge thickness controls. Thickness is entered in millimetres
 /// for a chosen chord length, since that is how a builder thinks about it.
+/// Resampling controls.
+struct ResampleSettings {
+    enabled: bool,
+    points_per_side: usize,
+    cosine: bool,
+}
+
+impl ResampleSettings {
+    fn spacing(&self) -> Spacing {
+        if self.cosine {
+            Spacing::Cosine
+        } else {
+            Spacing::Linear
+        }
+    }
+}
+
 struct TeSettings {
     enabled: bool,
     chord_mm: f64,
@@ -68,6 +85,7 @@ pub struct ViewerApp {
     /// Folder of the last opened file, so the dialog starts there.
     last_dir: Option<PathBuf>,
     te: TeSettings,
+    resample: ResampleSettings,
 }
 
 impl ViewerApp {
@@ -85,6 +103,11 @@ impl ViewerApp {
                 thickness_mm: 0.5,
                 smooth: true,
                 blend_distance: 0.2,
+            },
+            resample: ResampleSettings {
+                enabled: false,
+                points_per_side: 100,
+                cosine: true,
             },
         };
         if let Some(p) = args.first() {
@@ -128,26 +151,45 @@ impl ViewerApp {
     }
 
     /// The main airfoil with the trailing-edge settings applied, if enabled.
+    /// The main airfoil with the enabled modifications applied: trailing-edge
+    /// thickness first, then resampling, so the saved points describe the
+    /// final shape.
     fn modified(&self) -> Option<Result<Airfoil, String>> {
         let main = self.main.as_ref()?;
-        if !self.te.enabled {
+        if !self.te.enabled && !self.resample.enabled {
             return None;
         }
-        let result = main
-            .airfoil
-            .with_trailing_edge_thickness(self.te.thickness_fraction(), self.te.blend())
-            .map(|mut af| {
-                af.set_name(format!(
-                    "{} (TE {:.2} mm at {:.0} mm chord, {})",
-                    display_name(main),
+        let mut notes = Vec::new();
+        let result = (|| {
+            let mut af = main.airfoil.clone();
+            if self.te.enabled {
+                af =
+                    af.with_trailing_edge_thickness(self.te.thickness_fraction(), self.te.blend())?;
+                notes.push(format!(
+                    "TE {:.2} mm at {:.0} mm chord, {}",
                     self.te.thickness_mm,
                     self.te.chord_mm,
                     self.te.blend_label()
                 ));
-                af
-            })
-            .map_err(|e| e.to_string());
-        Some(result)
+            }
+            if self.resample.enabled {
+                af = af
+                    .without_duplicate_points()?
+                    .repanel(self.resample.points_per_side, self.resample.spacing())?;
+                notes.push(format!(
+                    "{} points per side, {}",
+                    self.resample.points_per_side,
+                    if self.resample.cosine {
+                        "cosine"
+                    } else {
+                        "linear"
+                    }
+                ));
+            }
+            af.set_name(format!("{} ({})", display_name(main), notes.join("; ")));
+            Ok::<_, airfoilgeo::Error>(af)
+        })();
+        Some(result.map_err(|e| e.to_string()))
     }
 
     fn save_modified(&mut self, airfoil: &Airfoil, format: FileFormat) {
@@ -216,7 +258,7 @@ impl ViewerApp {
                 ] {
                     if ui
                         .add_enabled(modified.is_some(), egui::Button::new(label))
-                        .on_disabled_hover_text("Turn on trailing-edge thickness first")
+                        .on_disabled_hover_text("Turn on a modification first")
                         .clicked()
                     {
                         if let Some(af) = modified {
@@ -272,6 +314,8 @@ impl ViewerApp {
             ui.add_space(12.0);
             ui.separator();
             self.te_controls(ui);
+            ui.add_space(8.0);
+            self.resample_controls(ui);
             match modified {
                 Some(Ok(af)) => {
                     ui.add_space(8.0);
@@ -287,6 +331,40 @@ impl ViewerApp {
             ui.add_space(12.0);
             ui.colored_label(ui.visuals().error_fg_color, err);
         }
+    }
+
+    fn resample_controls(&mut self, ui: &mut egui::Ui) {
+        ui.checkbox(
+            &mut self.resample.enabled,
+            egui::RichText::new("Resample").strong(),
+        )
+        .on_hover_text(
+            "Fit each surface with a smooth spline and replace the points \
+             (AeroSandbox's repanel). Repeated points are removed first.",
+        );
+        ui.add_enabled_ui(self.resample.enabled, |ui| {
+            egui::Grid::new("resample_controls")
+                .num_columns(2)
+                .spacing([12.0, 4.0])
+                .show(ui, |ui| {
+                    ui.label("Points per side");
+                    ui.add(
+                        egui::DragValue::new(&mut self.resample.points_per_side)
+                            .range(2..=2000)
+                            .speed(1.0),
+                    );
+                    ui.end_row();
+                    ui.label("Spacing").on_hover_text(
+                        "Cosine: points bunched at the leading and trailing edges.\n\
+                         Linear: evenly spaced along each surface.",
+                    );
+                    ui.horizontal(|ui| {
+                        ui.radio_value(&mut self.resample.cosine, true, "Cosine");
+                        ui.radio_value(&mut self.resample.cosine, false, "Linear");
+                    });
+                    ui.end_row();
+                });
+        });
     }
 
     fn te_controls(&mut self, ui: &mut egui::Ui) {

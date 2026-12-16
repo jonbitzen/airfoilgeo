@@ -104,6 +104,38 @@ impl Airfoil {
         self.coordinates[le..].to_vec()
     }
 
+    /// Returns a copy with consecutive repeated points removed (each run of
+    /// identical points becomes one point). The first and last points are
+    /// kept even if they are equal, as they are for a closed trailing edge.
+    ///
+    /// Some database files repeat a point, often the leading edge, which
+    /// stops [`Airfoil::repanel`] from fitting a spline. Apply this first.
+    ///
+    /// ```
+    /// use airfoilgeo::Airfoil;
+    ///
+    /// let af = Airfoil::new(
+    ///     "repeated nose",
+    ///     vec![[1.0, 0.0], [0.5, 0.05], [0.0, 0.0], [0.0, 0.0], [0.5, -0.05], [1.0, 0.0]],
+    /// )?;
+    /// let clean = af.without_duplicate_points()?;
+    /// assert_eq!(clean.len(), 5);
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidGeometry`] if fewer than 3 points remain.
+    pub fn without_duplicate_points(&self) -> Result<Airfoil, Error> {
+        let mut pts: Vec<[f64; 2]> = Vec::with_capacity(self.coordinates.len());
+        for p in &self.coordinates {
+            if pts.last() != Some(p) {
+                pts.push(*p);
+            }
+        }
+        Airfoil::new(self.name.clone(), pts)
+    }
+
     /// Distance between the first and last points (the trailing-edge gap).
     /// Zero for an airfoil with a sharp, closed trailing edge.
     pub fn trailing_edge_thickness(&self) -> f64 {
