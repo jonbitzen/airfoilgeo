@@ -15,6 +15,17 @@ impl Airfoil {
     ///
     /// Uses the original thickness coefficient (−0.1015), so the trailing
     /// edge is slightly open, as in AeroSandbox.
+    ///
+    /// ```
+    /// use airfoilgeo::Airfoil;
+    ///
+    /// let af = Airfoil::naca4("NACA 2412", 100)?;
+    /// assert_eq!(af.name(), "NACA 2412");
+    /// assert_eq!(af.len(), 199); // 100 per side, sharing the leading-edge point
+    /// assert!((af.max_thickness() - 0.12).abs() < 2e-3);
+    /// assert!(Airfoil::naca4("23012", 100).is_err()); // only 4-digit sections
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn naca4(designation: &str, n_points_per_side: usize) -> Result<Self, Error> {
         let digits: String = designation
             .trim()

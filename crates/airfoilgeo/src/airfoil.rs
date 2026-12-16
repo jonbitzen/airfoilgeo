@@ -4,6 +4,19 @@ use crate::Error;
 ///
 /// Points are stored in Selig order: trailing edge → upper surface → leading
 /// edge → lower surface → trailing edge. See the crate docs.
+///
+/// ```
+/// use airfoilgeo::{Airfoil, FileFormat, Spacing, TrailingEdgeBlend};
+///
+/// // Generate (or load) an airfoil, modify it, resample it, and save it.
+/// let af = Airfoil::naca4("2412", 60)?;
+/// let for_building = af
+///     .with_trailing_edge_thickness(0.0025, TrailingEdgeBlend::Smooth { distance: 0.2 })?
+///     .repanel(100, Spacing::Cosine)?;
+/// let text = for_building.to_string_as(FileFormat::Selig);
+/// assert!(text.starts_with("NACA 2412"));
+/// # Ok::<(), airfoilgeo::Error>(())
+/// ```
 #[derive(Debug, Clone, PartialEq)]
 pub struct Airfoil {
     name: String,
@@ -14,6 +27,15 @@ impl Airfoil {
     /// Creates an airfoil from a name and Selig-ordered coordinates.
     ///
     /// Fails if there are fewer than 3 points or any value is not finite.
+    ///
+    /// ```
+    /// use airfoilgeo::Airfoil;
+    ///
+    /// let af = Airfoil::new("wedge", vec![[1.0, 0.0], [0.0, 0.0], [1.0, -0.1]])?;
+    /// assert_eq!(af.len(), 3);
+    /// assert!(Airfoil::new("too small", vec![[1.0, 0.0], [0.0, 0.0]]).is_err());
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn new(name: impl Into<String>, coordinates: Vec<[f64; 2]>) -> Result<Self, Error> {
         if coordinates.len() < 3 {
             return Err(Error::InvalidGeometry(format!(
@@ -37,36 +59,115 @@ impl Airfoil {
     }
 
     /// The airfoil's name (the first line of its file, if it had one).
+    ///
+    /// ```
+    /// use airfoilgeo::Airfoil;
+    ///
+    /// let af = Airfoil::new(
+    ///     "diamond",
+    ///     vec![[1.0, 0.0], [0.5, 0.05], [0.0, 0.0], [0.5, -0.05], [1.0, 0.0]],
+    /// )?;
+    /// assert_eq!(af.name(), "diamond");
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn name(&self) -> &str {
         &self.name
     }
 
     /// Renames the airfoil.
+    ///
+    /// ```
+    /// use airfoilgeo::Airfoil;
+    ///
+    /// let mut af = Airfoil::new(
+    ///     "diamond",
+    ///     vec![[1.0, 0.0], [0.5, 0.05], [0.0, 0.0], [0.5, -0.05], [1.0, 0.0]],
+    /// )?;
+    /// af.set_name("diamond, renamed");
+    /// assert_eq!(af.name(), "diamond, renamed");
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn set_name(&mut self, name: impl Into<String>) {
         self.name = name.into();
     }
 
     /// All points, in Selig order.
+    ///
+    /// ```
+    /// use airfoilgeo::Airfoil;
+    ///
+    /// let af = Airfoil::new(
+    ///     "diamond",
+    ///     vec![[1.0, 0.0], [0.5, 0.05], [0.0, 0.0], [0.5, -0.05], [1.0, 0.0]],
+    /// )?;
+    /// assert_eq!(af.coordinates()[0], [1.0, 0.0]); // upper trailing edge
+    /// assert_eq!(af.coordinates()[2], [0.0, 0.0]); // leading edge
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn coordinates(&self) -> &[[f64; 2]] {
         &self.coordinates
     }
 
     /// Number of points.
+    ///
+    /// ```
+    /// use airfoilgeo::Airfoil;
+    ///
+    /// let af = Airfoil::new(
+    ///     "diamond",
+    ///     vec![[1.0, 0.0], [0.5, 0.05], [0.0, 0.0], [0.5, -0.05], [1.0, 0.0]],
+    /// )?;
+    /// assert_eq!(af.len(), 5);
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn len(&self) -> usize {
         self.coordinates.len()
     }
 
     /// Always false: an `Airfoil` has at least 3 points.
+    ///
+    /// ```
+    /// use airfoilgeo::Airfoil;
+    ///
+    /// let af = Airfoil::new(
+    ///     "diamond",
+    ///     vec![[1.0, 0.0], [0.5, 0.05], [0.0, 0.0], [0.5, -0.05], [1.0, 0.0]],
+    /// )?;
+    /// assert!(!af.is_empty());
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn is_empty(&self) -> bool {
         self.coordinates.is_empty()
     }
 
     /// The x values, in Selig order.
+    ///
+    /// ```
+    /// use airfoilgeo::Airfoil;
+    ///
+    /// let af = Airfoil::new(
+    ///     "diamond",
+    ///     vec![[1.0, 0.0], [0.5, 0.05], [0.0, 0.0], [0.5, -0.05], [1.0, 0.0]],
+    /// )?;
+    /// assert_eq!(af.x(), vec![1.0, 0.5, 0.0, 0.5, 1.0]);
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn x(&self) -> Vec<f64> {
         self.coordinates.iter().map(|p| p[0]).collect()
     }
 
     /// The y values, in Selig order.
+    ///
+    /// ```
+    /// use airfoilgeo::Airfoil;
+    ///
+    /// let af = Airfoil::new(
+    ///     "diamond",
+    ///     vec![[1.0, 0.0], [0.5, 0.05], [0.0, 0.0], [0.5, -0.05], [1.0, 0.0]],
+    /// )?;
+    /// assert_eq!(af.y(), vec![0.0, 0.05, 0.0, -0.05, 0.0]);
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn y(&self) -> Vec<f64> {
         self.coordinates.iter().map(|p| p[1]).collect()
     }
@@ -74,6 +175,17 @@ impl Airfoil {
     /// Index of the leading-edge point: the point with the smallest x.
     ///
     /// Same definition as AeroSandbox's `Airfoil.LE_index()`.
+    ///
+    /// ```
+    /// use airfoilgeo::Airfoil;
+    ///
+    /// let af = Airfoil::new(
+    ///     "diamond",
+    ///     vec![[1.0, 0.0], [0.5, 0.05], [0.0, 0.0], [0.5, -0.05], [1.0, 0.0]],
+    /// )?;
+    /// assert_eq!(af.leading_edge_index(), 2);
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn leading_edge_index(&self) -> usize {
         let mut best = 0;
         for (i, p) in self.coordinates.iter().enumerate() {
@@ -85,6 +197,17 @@ impl Airfoil {
     }
 
     /// The leading-edge point as `(x, y)`.
+    ///
+    /// ```
+    /// use airfoilgeo::Airfoil;
+    ///
+    /// let af = Airfoil::new(
+    ///     "diamond",
+    ///     vec![[1.0, 0.0], [0.5, 0.05], [0.0, 0.0], [0.5, -0.05], [1.0, 0.0]],
+    /// )?;
+    /// assert_eq!(af.leading_edge(), (0.0, 0.0));
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn leading_edge(&self) -> (f64, f64) {
         let p = self.coordinates[self.leading_edge_index()];
         (p[0], p[1])
@@ -92,6 +215,17 @@ impl Airfoil {
 
     /// Upper surface points, ordered from leading edge to trailing edge.
     /// Includes the leading-edge point.
+    ///
+    /// ```
+    /// use airfoilgeo::Airfoil;
+    ///
+    /// let af = Airfoil::new(
+    ///     "diamond",
+    ///     vec![[1.0, 0.0], [0.5, 0.05], [0.0, 0.0], [0.5, -0.05], [1.0, 0.0]],
+    /// )?;
+    /// assert_eq!(af.upper_surface(), vec![[0.0, 0.0], [0.5, 0.05], [1.0, 0.0]]);
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn upper_surface(&self) -> Vec<[f64; 2]> {
         let le = self.leading_edge_index();
         self.coordinates[..=le].iter().rev().copied().collect()
@@ -99,6 +233,17 @@ impl Airfoil {
 
     /// Lower surface points, ordered from leading edge to trailing edge.
     /// Includes the leading-edge point.
+    ///
+    /// ```
+    /// use airfoilgeo::Airfoil;
+    ///
+    /// let af = Airfoil::new(
+    ///     "diamond",
+    ///     vec![[1.0, 0.0], [0.5, 0.05], [0.0, 0.0], [0.5, -0.05], [1.0, 0.0]],
+    /// )?;
+    /// assert_eq!(af.lower_surface(), vec![[0.0, 0.0], [0.5, -0.05], [1.0, 0.0]]);
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn lower_surface(&self) -> Vec<[f64; 2]> {
         let le = self.leading_edge_index();
         self.coordinates[le..].to_vec()
@@ -138,6 +283,16 @@ impl Airfoil {
 
     /// Distance between the first and last points (the trailing-edge gap).
     /// Zero for an airfoil with a sharp, closed trailing edge.
+    ///
+    /// ```
+    /// use airfoilgeo::Airfoil;
+    ///
+    /// let sharp = Airfoil::new("sharp", vec![[1.0, 0.0], [0.0, 0.0], [1.0, 0.0]])?;
+    /// assert_eq!(sharp.trailing_edge_thickness(), 0.0);
+    /// let blunt = Airfoil::new("blunt", vec![[1.0, 0.01], [0.0, 0.0], [1.0, -0.01]])?;
+    /// assert_eq!(blunt.trailing_edge_thickness(), 0.02);
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn trailing_edge_thickness(&self) -> f64 {
         let a = self.coordinates[0];
         let b = self.coordinates[self.coordinates.len() - 1];
@@ -146,12 +301,36 @@ impl Airfoil {
 
     /// Upper-surface y at `x`, by linear interpolation between points.
     /// `None` if `x` is outside the surface's x range.
+    ///
+    /// ```
+    /// use airfoilgeo::Airfoil;
+    ///
+    /// let af = Airfoil::new(
+    ///     "diamond",
+    ///     vec![[1.0, 0.0], [0.5, 0.05], [0.0, 0.0], [0.5, -0.05], [1.0, 0.0]],
+    /// )?;
+    /// assert_eq!(af.upper_y_at(0.25), Some(0.025));
+    /// assert_eq!(af.upper_y_at(1.5), None); // beyond the trailing edge
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn upper_y_at(&self, x: f64) -> Option<f64> {
         interp_surface(&self.upper_surface(), x)
     }
 
     /// Lower-surface y at `x`, by linear interpolation between points.
     /// `None` if `x` is outside the surface's x range.
+    ///
+    /// ```
+    /// use airfoilgeo::Airfoil;
+    ///
+    /// let af = Airfoil::new(
+    ///     "diamond",
+    ///     vec![[1.0, 0.0], [0.5, 0.05], [0.0, 0.0], [0.5, -0.05], [1.0, 0.0]],
+    /// )?;
+    /// assert_eq!(af.lower_y_at(0.25), Some(-0.025));
+    /// assert_eq!(af.lower_y_at(-0.1), None); // ahead of the leading edge
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn lower_y_at(&self, x: f64) -> Option<f64> {
         interp_surface(&self.lower_surface(), x)
     }
@@ -159,6 +338,18 @@ impl Airfoil {
     /// Maximum vertical thickness (upper y − lower y), in the same units as
     /// the coordinates. Sampled at 1001 cosine-spaced stations between the
     /// leading edge and the shorter surface's trailing edge.
+    ///
+    /// ```
+    /// use airfoilgeo::Airfoil;
+    ///
+    /// let af = Airfoil::new(
+    ///     "diamond",
+    ///     vec![[1.0, 0.0], [0.5, 0.05], [0.0, 0.0], [0.5, -0.05], [1.0, 0.0]],
+    /// )?;
+    /// // Thickest at x = 0.5: 0.05 above, 0.05 below.
+    /// assert!((af.max_thickness() - 0.1).abs() < 1e-9);
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn max_thickness(&self) -> f64 {
         let upper = self.upper_surface();
         let lower = self.lower_surface();

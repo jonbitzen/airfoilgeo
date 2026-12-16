@@ -26,6 +26,8 @@
 //! # Ok::<(), airfoilgeo::Error>(())
 //! ```
 
+#![warn(missing_docs)]
+
 mod airfoil;
 mod error;
 mod io;

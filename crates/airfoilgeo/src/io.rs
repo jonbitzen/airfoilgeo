@@ -21,6 +21,17 @@ use std::path::Path;
 use crate::{Airfoil, Error};
 
 /// Coordinate file format.
+///
+/// ```
+/// use airfoilgeo::{Airfoil, FileFormat};
+///
+/// let af = Airfoil::naca4("0012", 20)?;
+/// let text = af.to_string_as(FileFormat::Lednicer);
+/// let (back, format) = Airfoil::parse_with_format(&text)?;
+/// assert_eq!(format, FileFormat::Lednicer);
+/// assert_eq!(back.len(), af.len());
+/// # Ok::<(), airfoilgeo::Error>(())
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FileFormat {
     /// TE → upper → LE → lower → TE, one list.
@@ -30,6 +41,16 @@ pub enum FileFormat {
 }
 
 /// Number of decimal places written by default.
+///
+/// ```
+/// use airfoilgeo::{Airfoil, FileFormat, DEFAULT_PRECISION};
+///
+/// assert_eq!(DEFAULT_PRECISION, 6);
+/// let af = Airfoil::new("wedge", vec![[1.0, 0.0], [0.0, 0.0], [1.0, -0.1]])?;
+/// let text = af.to_string_as(FileFormat::Selig);
+/// assert_eq!(text.lines().nth(1), Some("  1.000000   0.000000"));
+/// # Ok::<(), airfoilgeo::Error>(())
+/// ```
 pub const DEFAULT_PRECISION: usize = 6;
 
 /// Parses one line as an `x y` pair. Accepts spaces, tabs and commas as
@@ -159,11 +180,33 @@ impl Airfoil {
     /// Parses Selig or Lednicer text, detecting the format.
     ///
     /// If the text has no name line the airfoil's name is empty.
+    ///
+    /// ```
+    /// use airfoilgeo::Airfoil;
+    ///
+    /// let text = "WEDGE\n1.0 0.0\n0.0 0.0\n1.0 -0.1\n";
+    /// let af = Airfoil::parse(text)?;
+    /// assert_eq!(af.name(), "WEDGE");
+    /// assert_eq!(af.len(), 3);
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn parse(text: &str) -> Result<Self, Error> {
         Self::parse_with_format(text).map(|(af, _)| af)
     }
 
     /// Like [`Airfoil::parse`], also returning the detected format.
+    ///
+    /// ```
+    /// use airfoilgeo::{Airfoil, FileFormat};
+    ///
+    /// // Lednicer: point counts, then upper and lower surfaces from the leading edge.
+    /// let text = "DEMO\n2. 2.\n\n0.0 0.0\n1.0 0.05\n\n0.0 0.0\n1.0 -0.05\n";
+    /// let (af, format) = Airfoil::parse_with_format(text)?;
+    /// assert_eq!(format, FileFormat::Lednicer);
+    /// // Stored in Selig order, with the shared leading-edge point once.
+    /// assert_eq!(af.coordinates(), &[[1.0, 0.05], [0.0, 0.0], [1.0, -0.05]]);
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn parse_with_format(text: &str) -> Result<(Self, FileFormat), Error> {
         let parsed = parse_text(text)?;
         let airfoil = Airfoil::new(parsed.name.unwrap_or_default(), parsed.points)?;
@@ -174,6 +217,15 @@ impl Airfoil {
     ///
     /// If the file has no name line, the file name (without extension) is
     /// used as the airfoil's name.
+    ///
+    /// ```
+    /// use airfoilgeo::Airfoil;
+    ///
+    /// let af = Airfoil::from_file("tests/data/sample_selig.dat")?;
+    /// assert_eq!(af.name(), "SAMPLE TEST AIRFOIL");
+    /// assert_eq!(af.len(), 9);
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn from_file(path: impl AsRef<Path>) -> Result<Self, Error> {
         let path = path.as_ref();
         let bytes = fs::read(path)?;
@@ -190,11 +242,32 @@ impl Airfoil {
 
     /// Writes the airfoil in the given format with [`DEFAULT_PRECISION`]
     /// decimal places.
+    ///
+    /// ```
+    /// use airfoilgeo::{Airfoil, FileFormat};
+    ///
+    /// let af = Airfoil::new("wedge", vec![[1.0, 0.0], [0.0, 0.0], [1.0, -0.1]])?;
+    /// let mut out = Vec::new(); // any std::io::Write: a file, a socket, a buffer
+    /// af.write(&mut out, FileFormat::Selig)?;
+    /// assert!(String::from_utf8(out).unwrap().starts_with("wedge\n"));
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn write<W: Write>(&self, w: W, format: FileFormat) -> Result<(), Error> {
         self.write_with_precision(w, format, DEFAULT_PRECISION)
     }
 
     /// Writes the airfoil in the given format with `precision` decimal places.
+    ///
+    /// ```
+    /// use airfoilgeo::{Airfoil, FileFormat};
+    ///
+    /// let af = Airfoil::new("wedge", vec![[1.0, 0.0], [0.0, 0.0], [1.0, -0.1]])?;
+    /// let mut out = Vec::new();
+    /// af.write_with_precision(&mut out, FileFormat::Selig, 3)?;
+    /// let text = String::from_utf8(out).unwrap();
+    /// assert_eq!(text.lines().nth(3), Some("  1.000  -0.100"));
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn write_with_precision<W: Write>(
         &self,
         mut w: W,
@@ -230,6 +303,15 @@ impl Airfoil {
     }
 
     /// Returns the file text for the given format.
+    ///
+    /// ```
+    /// use airfoilgeo::{Airfoil, FileFormat};
+    ///
+    /// let af = Airfoil::new("wedge", vec![[1.0, 0.0], [0.0, 0.0], [1.0, -0.1]])?;
+    /// let text = af.to_string_as(FileFormat::Lednicer);
+    /// assert_eq!(text.lines().nth(1), Some("       2.        2."));
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn to_string_as(&self, format: FileFormat) -> String {
         let mut buf = Vec::new();
         self.write(&mut buf, format)
@@ -238,6 +320,18 @@ impl Airfoil {
     }
 
     /// Saves the airfoil to a file in the given format.
+    ///
+    /// ```
+    /// use airfoilgeo::{Airfoil, FileFormat};
+    ///
+    /// let af = Airfoil::naca4("2412", 50)?;
+    /// let path = std::env::temp_dir().join("airfoilgeo_doc_naca2412.dat");
+    /// af.to_file(&path, FileFormat::Selig)?;
+    /// let back = Airfoil::from_file(&path)?;
+    /// assert_eq!(back.len(), af.len());
+    /// std::fs::remove_file(&path)?;
+    /// # Ok::<(), airfoilgeo::Error>(())
+    /// ```
     pub fn to_file(&self, path: impl AsRef<Path>, format: FileFormat) -> Result<(), Error> {
         let f = fs::File::create(path)?;
         let mut w = std::io::BufWriter::new(f);
