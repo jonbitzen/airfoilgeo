@@ -14,6 +14,8 @@ Use the AeroSandbox repository https://github.com/peterdsharpe/AeroSandbox as th
 
 Our own repo should use a license consistent with AeroSandbox, and should make appropriate attribute to the original author(s).
 
+When studying other software for algorithms, only read source code whose license is compatible with this project's MIT license (for example MIT, BSD, Apache-2.0 or public domain), and credit its authors as above. Do not read the source of copyleft-licensed software such as XFOIL (GPL); use its published documentation and papers instead, and implement methods from those descriptions in our own code. Note in the source where each ported or adapted algorithm came from.
+
 ## Features and Design
 
 We'd like the library to have the following features:
@@ -33,4 +35,4 @@ The project builds with a standard stable Rust toolchain (cargo, clippy, rustfmt
 - **Devcontainer:** open the project in VS Code and use "Dev Containers: Reopen in Container".
 - **Maintainer's setup (for Claude Code):** the maintainer works in the devcontainer, and Rust is not installed on the host. Claude Code runs on the host, so it runs build commands inside the open devcontainer with `docker exec`, using the container VS Code started. It does not install Rust on the host.
 - The workspace has two crates: `crates/airfoilgeo` (the core library, no GUI dependencies) and `crates/airfoilgeo-viewer` (the optional viewer).
-- The graphical viewer will need display forwarding (X11/Wayland) to run from inside the container; this is not set up yet.
+- In the devcontainer, the viewer displays directly on the host's X11 server: `devcontainer.json` mounts `/tmp/.X11-unix` and passes the host's `DISPLAY`. GPU passthrough is deliberately left out so the container starts on machines without the NVIDIA container toolkit; egui renders fine in software. When Claude Code starts the viewer with `docker exec`, it passes `-e DISPLAY` with the host's value.

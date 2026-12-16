@@ -30,7 +30,9 @@ mod airfoil;
 mod error;
 mod io;
 mod naca;
+mod trailing_edge;
 
 pub use airfoil::Airfoil;
 pub use error::Error;
 pub use io::{FileFormat, DEFAULT_PRECISION};
+pub use trailing_edge::TrailingEdgeBlend;

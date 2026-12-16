@@ -68,6 +68,21 @@ fn parse_text(text: &str) -> Result<Parsed, Error> {
         if line.is_empty() {
             continue;
         }
+        if line.starts_with('#') {
+            // Comments are allowed before the coordinates (e.g. a license
+            // line). Between coordinates they usually separate the elements
+            // of a multi-element airfoil, which this reader does not support.
+            if rows.is_empty() {
+                continue;
+            }
+            return Err(Error::Parse {
+                line: line_no,
+                message: format!(
+                    "comment {line:?} between coordinates; files with several elements \
+                     (e.g. slat, main, flap) are not supported"
+                ),
+            });
+        }
         match parse_pair(line) {
             Some(p) => rows.push((line_no, p)),
             None if name.is_none() && rows.is_empty() => name = Some(line.to_string()),

@@ -143,3 +143,20 @@ fn missing_file_is_io_error() {
         Err(Error::Io(_))
     ));
 }
+
+#[test]
+fn skips_comments_before_coordinates() {
+    let text = "S9104\n# Airfoil by Michael Selig / CC BY 4.0\n1 0\n0 0\n1 -0.01\n";
+    let af = Airfoil::parse(text).unwrap();
+    assert_eq!(af.name(), "S9104");
+    assert_eq!(af.len(), 3);
+}
+
+#[test]
+fn rejects_multi_element_files() {
+    let text = "# Slat\n1 0\n0 0\n1 -0.01\n# Main Element\n1 0\n0 0\n1 -0.01\n";
+    assert!(matches!(
+        Airfoil::parse(text),
+        Err(Error::Parse { line: 5, .. })
+    ));
+}

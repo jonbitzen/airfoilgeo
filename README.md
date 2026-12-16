@@ -13,9 +13,9 @@ Early development.
 - [x] Load Selig and Lednicer format files
 - [x] Save Selig and Lednicer format files
 - [x] Generate NACA 4-digit airfoils
-- [ ] Set trailing edge thickness, with blending
+- [x] Set trailing edge thickness, with blending (AeroSandbox linear wedge, or a smooth blend over the aft part of the chord)
 - [ ] Resample (repanel) coordinates
-- [ ] Graphical viewer (`airfoilgeo-viewer`; currently prints a text summary)
+- [x] Viewer (`airfoilgeo-viewer`): open files, plot on a grid, overlay a second airfoil to compare
 
 ## Layout
 
